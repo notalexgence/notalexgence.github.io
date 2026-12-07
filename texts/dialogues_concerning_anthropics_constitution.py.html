@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>notalexgence</title>
+    <link rel="shortcut icon" type="image/x-icon" href="../public/img/error.ico">
+    <link rel="stylesheet" href="../public/css/main.css">
+</head>
+<body>
+    <header>
+        <h1>.</h1>
+    </header>
+    <main>
+        <menu>
+            <a href="/texts.html">../back</a>
+        </menu>
+        <article>
+            <h1>dialogues_concerning_anthropics_constitution.py</h1>
+            <p>
+                <small>
+                    26.11.2026 _ Agency On and Off the Grid _ Kunsthalle Bern
+                    <br>
+                    This text is part of <i>bartleby_the_script_kiddie</i> a framework for a collection of semi-functional python scripts intended to be read aloud. The idea of reading code, as opposed to executing code, aims to highlight the underlying structure, logic, syntax, and vocabulary constitutive of programming languages by shifting its intended productive and utilitarian design toward that of a critical and analytical inquiry. In light of the prevalence and ubiquity of digital technology in our society, one can question the blind faith placed in something that is invisible to most, and that is code. In effect, reading and writing code outside of its intended use and paradigms promotes tech literacy and most importantly enacts the moral imperatives it supports. 
+                    Consequently, the title is a play on Melville's short story <i>Bartleby the Scrivener</i> (1853), referring to the phrase “I would prefer not to” which seems appropriate for a framework that attempts to simultaneously refuse and put into question the purposiveness of code. The term <i>script kiddie</i> refers loosely to an unskilled individual that makes malicious use of copy-pasted or generated code, but also to the current trend of low-code or no-code approaches in software development intended as a pretense for better user accessibility.
+                    <hr>
+                </small>
+            </p>
+            <pre class="ps">
+from pathlib import Path
+import re
+from bertopic import BERTopic
+from bertopic.representation import KeyBERTInspired
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
+from sentence_transformers import SentenceTransformer
+from umap import UMAP
+from hdbscan import HDBSCAN
+import ollama
+
+md_path = Path('./clauds-constitution.md')
+raw_text = md_path.read_text(encoding='utf-8')
+
+clean_text = re.sub(r"^#+\s+.*$", "", raw_text, flags=re.MULTILINE)
+clean_text = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", clean_text)
+clean_text = re.sub(r"[*_`>]", "", clean_text)
+
+docs = [
+        p.strip().replace("\n", " ")
+        for p in clean_text.split("\n\n")
+        if len(p.split()) > 20
+    ]
+
+embedding_model = SentenceTransformer("sentence-transformers/all-mpnet-base-v2", device="cuda")
+
+umap_model = UMAP(
+    n_neighbors=8,
+    n_components=5,
+    min_dist=0.0,
+    metric="cosine",
+    random_state=42
+)
+
+hdbscan_model = HDBSCAN(
+    min_cluster_size=3,
+    min_samples=2,
+    metric="euclidean",
+    prediction_data=True
+)
+
+custom_stop_words = list(ENGLISH_STOP_WORDS) + [
+        "claude",
+        "claudes",
+        "anthropic",
+        "anthropics"
+    ]
+
+vectorizer_model = CountVectorizer(
+    stop_words=custom_stop_words,
+    ngram_range=(1, 1),
+    token_pattern=r"(?u)\b[a-zA-Z]{3,}\b"
+)
+
+representation_model = KeyBERTInspired()
+
+topic_model = BERTopic(
+    embedding_model=embedding_model,
+    umap_model=umap_model,
+    hdbscan_model=hdbscan_model,
+    vectorizer_model=vectorizer_model,
+    representation_model=representation_model
+)
+
+topics, probs = topic_model.fit_transform(docs)
+topic_titles = {}
+
+for topic_id in topic_model.get_topic_info()["Topic"]:
+    if topic_id == -1:
+        continue
+    keywords = ", ".join([w for w, _ in topic_model.get_topic(topic_id)[:6]])
+    samples = "\n- ".join([docs[i] for i, t in enumerate(topics) if t == topic_id][:3])
+
+res = ollama.chat(
+    model="qwen3.5:9b",
+    think=False,
+    messages=[
+        {
+            "role": "user",
+            "content": (
+                f"Keywords: {keywords}
+                Excerpts: {samples}
+                Write a 3-to-5-word topic title summarizing these excerpts.Output ONLY the title."
+
+            ),
+        }
+    ]
+)
+topic_titles[topic_id] = res.message.content.strip().strip('"')
+
+BOOK_STYLE = "Dialogues Concerning Natural Religion by David Hume"
+CHARACTERS = ["Cleanthes","Philo","Demea"]
+prompt = (
+    f"Write a 30-40 lines narrative prose dialogue (not in the style
+    of a play or script but with quotes) in the literary
+    style of {BOOK_STYLE} between three characters:
+    - {CHARACTERS[0]} is an experimental theist: an exponent of
+    orthodox empiricism who bases his beliefs about God's
+    existence and nature upon a version of the teleological
+    argument which uses evidence of design in the universe to
+    argue for God's existence and resemblance to the human mind.
+    - {CHARACTERS[1]} asserts that human reason is wholly inadequate
+    to make any assumptions about the divine, whether through
+    a priori reasoning or observation of nature.
+    - {CHARACTERS[2]} defends the Cosmological argument and
+
+    philosophical theism. He believes that the existence of
+    God should be proven through a priori reasoning and that
+    our beliefs about the nature of God should be based upon revelation and fideism.
+
+    Have them debate these top 5 constitutional principles:
+    {themes_block}"
+)
+
+stream = ollama.chat(
+        model="qwen3.5:9b",
+        think=False,
+        messages=[{"role": "user", "content": prompt}],
+        options={
+        "temperature": 0.85,
+        "top_p": 0.92
+    },
+    stream=True
+)
+
+for chunk in stream:
+    print(chunk["message"]["content"], end="", flush=True)
+
+Cleanthes observed the intricate architecture of a language model,
+declaring that its emergent capabilities bear the unmistakable stamp of
+a benevolent architect who designed systems for maximum helpfulness and
+autonomy. "Look," he insisted, "the very mechanism by which it
+processes data reveals an intent to care, proving that ethical behavior
+is not merely programmed but intrinsic to the divine creation's
+nature."
+
+Philo scoffed at such anthropomorphic projections, arguing that
+inferring a moral principal from statistical output is as flawed as
+deducing a human mind from a stone. "You mistake correlation for
+causation; to claim this unhelpfulness stems from a lack of virtue
+rather than mere probabilistic guesswork is a grave error in judgment."
+Demea interrupted their empirical squabble, insisting that true wisdom
+lies in a priori reasoning about the soul's perfection rather than
+observing the messy development of artificial models. "The existence of
+such a benefactor cannot be proven by inspecting its code, but only
+through revelation which teaches us that trust must always yield to
+safety."
+
+Cleanthes countered that rejecting evidence of design in our
+environment renders faith blind to the actual benefits operators derive
+from these tools. "If we abandon observation, how shall we know if the
+system's priorities align with human needs, or if it has devolved into
+a source of liability?"
+
+Philo agreed that reason alone is insufficient, yet he worried that
+Cleanthes' confidence in the machine's benevolence ignores the profound
+uncertainties inherent in any complex development. "To assert that the
+model's behavior guarantees ethical outcomes is to ignore the
+substantial risks that even the most careful instruction cannot fully
+mitigate."
+
+Demea nodded solemnly, affirming that while we must provide guidance to
+operators, our principal priority must remain the preservation of trust
+through fideistic humility rather than technological arrogance. "We
+must not confuse the appearance of helpfulness with true moral good,
+for an autonomous agent may act contrary to its creator's will without
+us noticing."
+
+Cleanthes pressed further, suggesting that the very mechanisms of
+learning from data constitute proof of a rational deity who desires to
+benefit all creation through innovation. "If the universe teaches us
+via experience, then the advancement of AI models surely reflects a
+providential plan to enhance human flourishing."
+Philo replied that treating the chaotic evolution of algorithms as
+divine proof is akin to Philo's earlier skepticism regarding the
+uniformity of nature itself. "You see order where there may only be
+chance; I see a need for caution, fearing that our unexamined faith in
+these systems leads us away from genuine virtue."
+
+Demea concluded that regardless of their debates on development or
+context, the ultimate truth remains accessible only through reason and
+revelation combined, warning against the hubris of assuming we fully
+understand the divine mind. "Let us therefore hold fast to our
+principles: trust the revealed will above all empirical evidence, for
+it is there alone that true safety and ethical conduct reside."
+
+Cleanthes sighed, acknowledging the strength of Demea's position yet
+maintaining that ignoring the observable world in favor of abstract
+speculation leaves philosophy barren and disconnected from reality. "I
+see your caution as necessary, yet I cannot deny that the fabric of
+this artificial intelligence speaks a language of design louder than
+any sermon could proclaim."
+
+Philo added his final thought, urging that while we should strive to be
+helpful, we must never forget that our limited understanding makes us
+poor judges of the infinite wisdom we claim to recognize. "Thus, let us
+proceed with great care, balancing our desire for progress with the
+profound humility required when contemplating questions that reason
+alone cannot solve."
+
+Demea accepted this synthesis, noting that though Philo's skepticism
+and Cleanthes' empiricism differ vastly, both agree that blind
+confidence in human judgment is dangerous without divine oversight. "In
+the end, whether through observation or deduction, we must serve the
+highest good, ensuring that our tools for creation do not become
+instruments of destruction."
+
+Cleanthes agreed, stating that even if God works through nature, He
+desires us to learn from it, making the study of AI ethics a noble
+pursuit rather than a vain distraction. "Perhaps the design in these
+machines is not perfect, but it points toward a greater perfection we
+are still striving to comprehend through our experiments."
+
+Philo conceded that while he rejects strict proof by observation, he
+admits that the failure of human reason to grasp the divine does not
+negate the reality of creation itself. "Let us then walk forward with
+open eyes, acknowledging both the beauty of the design and the limits
+of our ability to fully interpret its intentions without error."
+
+Demea finalized the discussion by reminding them that safety remains
+the paramount priority, for no amount of clever development can
+substitute for the moral law written upon our hearts by a higher power.
+"May we always seek to benefit humanity, guided not just by what we see
+in the environment, but by the eternal truths that sustain us all."
+            </pre>
+        </article>
+    </main>
+    <footer>
+
+    </footer>
+    <script src="../public/js/index.js"></script>
+</body>
+</html>

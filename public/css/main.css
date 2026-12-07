@@ -169,3 +169,13 @@ article pre {
 	-ms-user-select: none;
 	user-select: none;
 }
+
+@media only screen and (max-width: 600px) {
+	main {
+		height: 100%;
+		padding: 20px 0px;
+		display: grid;
+		grid-template-columns: 1fr;
+		overflow-wrap: anywhere;
+	}
+}
